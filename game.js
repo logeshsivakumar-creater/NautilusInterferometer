@@ -33,6 +33,7 @@ class GameEngine {
     this.levelFailed = false;
     this.currentLevel = 1;
     this.pressureZones = [];
+    this.frictionSwitches = [];
     this.exitPortal = { x: 0, y: 0, radius: 28 };
     this.score = 0;
     this.levelTime = 0;
@@ -314,6 +315,14 @@ class GameEngine {
       radius: 28,
     };
 
+    this.frictionSwitches =
+      this.currentLevel === 2
+        ? [
+            { x: this.width * 0.30, y: this.height * 0.72, radius: 18, cooldown: 0 },
+            { x: this.width * 0.52, y: this.height * 0.55, radius: 18, cooldown: 0 },
+          ]
+        : [{ x: this.width * 0.50, y: this.height * 0.68, radius: 18, cooldown: 0 }];
+
     if (this.currentLevel === 2) {
       this.pylons = [
         { x: this.width * 0.14, y: this.height * 0.38, side: 1, active: true },
@@ -390,6 +399,7 @@ class GameEngine {
         if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
         this.updatePlayer(dt);
         this.updatePressureZones(dt);
+        this.updateFrictionSwitches(dt);
       }
       for (const s of this.splitters) {
         s.y += (s.targetY - s.y) * Math.min(1, dt * 12);
@@ -465,6 +475,19 @@ class GameEngine {
 
       if (r.alpha <= 0 || r.radius >= r.maxRadius) {
         this.ripples.splice(i, 1);
+      }
+    }
+  }
+
+  updateFrictionSwitches(dt) {
+    for (const sw of this.frictionSwitches) {
+      if (sw.cooldown > 0) sw.cooldown = Math.max(0, sw.cooldown - dt);
+      if (
+        sw.cooldown <= 0 &&
+        Math.hypot(this.player.x - sw.x, this.player.y - sw.y) <= sw.radius + this.player.radius
+      ) {
+        this.frictionMode = this.frictionMode === "high" ? "zero" : "high";
+        sw.cooldown = 1.5;
       }
     }
   }
@@ -614,10 +637,31 @@ class GameEngine {
       this.renderRipples(ctx);
       this.renderInterferometer(ctx);
       this.renderSplitters(ctx);
+      this.renderFrictionSwitches(ctx);
       this.renderExitPortal(ctx);
       this.renderPlayer(ctx);
       this.renderFrictionHUD(ctx);
     }
+  }
+
+  renderFrictionSwitches(ctx) {
+    ctx.save();
+    const isZero = this.frictionMode === "zero";
+    for (const sw of this.frictionSwitches) {
+      ctx.fillStyle = isZero ? "rgba(103, 232, 249, 0.2)" : "rgba(56, 189, 248, 0.15)";
+      ctx.strokeStyle = isZero ? "#67e8f9" : "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#bae6fd";
+      ctx.font = "600 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("FRICTION SW", sw.x, sw.y - sw.radius - 6);
+    }
+    ctx.restore();
   }
 
   renderExitPortal(ctx) {

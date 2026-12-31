@@ -15,9 +15,16 @@ class GameEngine {
     this.lastTime = 0;
     this.elapsedTime = 0;
     this.isRunning = false;
+    this.state = "menu"; // "menu" | "playing" | "instructions" | "exited"
 
     this.particles = [];
     this.particleCount = 60;
+
+    this.overlays = {
+      menu: document.getElementById("mainMenu"),
+      instructions: document.getElementById("instructionsModal"),
+      exit: document.getElementById("exitOverlay"),
+    };
 
     this.handleResize = this.handleResize.bind(this);
     this.loop = this.loop.bind(this);
@@ -26,8 +33,49 @@ class GameEngine {
   init() {
     this.handleResize();
     window.addEventListener("resize", this.handleResize);
+    this.bindUI();
     this.initParticles();
+    this.setState("menu");
     this.start();
+  }
+
+  bindUI() {
+    document.getElementById("playBtn").addEventListener("click", () => {
+      this.setState("playing");
+    });
+
+    document.getElementById("instructionsBtn").addEventListener("click", () => {
+      this.setState("instructions");
+    });
+
+    document.getElementById("closeInstructionsBtn").addEventListener("click", () => {
+      this.setState("menu");
+    });
+
+    document.getElementById("exitBtn").addEventListener("click", () => {
+      this.setState("exited");
+    });
+
+    document.getElementById("returnMenuBtn").addEventListener("click", () => {
+      this.setState("menu");
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && (this.state === "playing" || this.state === "instructions")) {
+        this.setState("menu");
+      }
+    });
+  }
+
+  setState(newState) {
+    this.state = newState;
+
+    Object.entries(this.overlays).forEach(([key, el]) => {
+      if (!el) return;
+      const isActive = key === newState;
+      el.classList.toggle("active", isActive);
+      el.setAttribute("aria-hidden", String(!isActive));
+    });
   }
 
   handleResize() {

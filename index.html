@@ -8,6 +8,48 @@
 </head>
 <body>
   <canvas id="gameCanvas" aria-label="Nautilus Interferometer Game Canvas"></canvas>
+
+  <!-- Main Menu Overlay -->
+  <div id="mainMenu" class="overlay active" role="dialog" aria-labelledby="gameTitle">
+    <div class="menu-card">
+      <div class="menu-badge">DEEP SEA ACOUSTIC &amp; OPTICAL ARRAY</div>
+      <h1 id="gameTitle" class="game-title">Nautilus Interferometer</h1>
+      <p class="game-subtitle">Navigate the abyssal trench and calibrate the interferometric array.</p>
+
+      <nav class="menu-actions" aria-label="Main Menu">
+        <button id="playBtn" class="menu-btn primary" type="button">Play</button>
+        <button id="instructionsBtn" class="menu-btn" type="button">Instructions</button>
+        <button id="exitBtn" class="menu-btn danger" type="button">Exit</button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Instructions Overlay -->
+  <div id="instructionsModal" class="overlay" role="dialog" aria-labelledby="instructionsTitle" aria-hidden="true">
+    <div class="menu-card instructions-card">
+      <h2 id="instructionsTitle" class="section-title">Instructions</h2>
+      <ul class="instructions-list">
+        <li><strong>Pilot the Nautilus:</strong> Use <code>W A S D</code> or <code>Arrow Keys</code> to navigate through the deep-sea currents.</li>
+        <li><strong>Calibrate Interferometer:</strong> Align phase nodes and avoid abyssal hazards.</li>
+        <li><strong>Pause / Menu:</strong> Press <code>Esc</code> at any time to return to the main menu.</li>
+      </ul>
+      <div class="menu-actions">
+        <button id="closeInstructionsBtn" class="menu-btn primary" type="button">Back to Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exit Overlay -->
+  <div id="exitOverlay" class="overlay" role="dialog" aria-labelledby="exitTitle" aria-hidden="true">
+    <div class="menu-card">
+      <h2 id="exitTitle" class="section-title">Mission Terminated</h2>
+      <p class="game-subtitle">Nautilus Interferometer systems powered down. You may close this tab or return to the menu.</p>
+      <div class="menu-actions">
+        <button id="returnMenuBtn" class="menu-btn primary" type="button">Return to Menu</button>
+      </div>
+    </div>
+  </div>
+
   <script src="game.js"></script>
 </body>
 </html>

@@ -31,6 +31,8 @@ class GameEngine {
     this.frictionMode = "high"; // "high" | "zero"
     this.levelComplete = false;
     this.levelFailed = false;
+    this.currentLevel = 1;
+    this.pressureZones = [];
     this.exitPortal = { x: 0, y: 0, radius: 28 };
     this.score = 0;
     this.levelTime = 0;
@@ -107,6 +109,10 @@ class GameEngine {
           this.frictionMode = this.frictionMode === "high" ? "zero" : "high";
         }
         if (key === "r") {
+          this.resetPlayer();
+        }
+        if (key === "n" && this.levelComplete && this.currentLevel === 1) {
+          this.currentLevel = 2;
           this.resetPlayer();
         }
       }
@@ -202,11 +208,25 @@ class GameEngine {
   initEnvironment() {
     this.initParticles();
 
-    this.vents = [
-      { xRatio: 0.22, width: 42, height: 55, phase: 0.0 },
-      { xRatio: 0.54, width: 54, height: 70, phase: 1.8 },
-      { xRatio: 0.81, width: 38, height: 48, phase: 3.4 },
-    ];
+    if (this.currentLevel === 2) {
+      this.vents = [
+        { xRatio: 0.18, width: 46, height: 64, phase: 0.0 },
+        { xRatio: 0.39, width: 52, height: 74, phase: 1.4 },
+        { xRatio: 0.62, width: 50, height: 70, phase: 2.8 },
+        { xRatio: 0.83, width: 44, height: 60, phase: 4.1 },
+      ];
+      this.pressureZones = [
+        { x: this.width * 0.35, y: this.height * 0.56, radius: 46 },
+        { x: this.width * 0.65, y: this.height * 0.52, radius: 46 },
+      ];
+    } else {
+      this.vents = [
+        { xRatio: 0.22, width: 42, height: 55, phase: 0.0 },
+        { xRatio: 0.54, width: 54, height: 70, phase: 1.8 },
+        { xRatio: 0.81, width: 38, height: 48, phase: 3.4 },
+      ];
+      this.pressureZones = [];
+    }
 
     this.flora = [];
     const floraCount = 18;
@@ -250,10 +270,18 @@ class GameEngine {
       radius: 28,
     };
 
-    this.pylons = [
-      { x: this.width * 0.14, y: this.height * 0.58, side: 1, active: true },
-      { x: this.width * 0.86, y: this.height * 0.42, side: -1, active: true },
-    ];
+    if (this.currentLevel === 2) {
+      this.pylons = [
+        { x: this.width * 0.14, y: this.height * 0.38, side: 1, active: true },
+        { x: this.width * 0.14, y: this.height * 0.68, side: 1, active: false },
+        { x: this.width * 0.86, y: this.height * 0.52, side: -1, active: true },
+      ];
+    } else {
+      this.pylons = [
+        { x: this.width * 0.14, y: this.height * 0.58, side: 1, active: true },
+        { x: this.width * 0.86, y: this.height * 0.42, side: -1, active: true },
+      ];
+    }
   }
 
   initParticles() {
@@ -460,11 +488,17 @@ class GameEngine {
   render() {
     const { ctx, width, height } = this;
 
-    // Deep underwater gradient
+    // Deep underwater gradient (darker in Level 2)
     const bgGradient = ctx.createLinearGradient(0, 0, 0, height);
-    bgGradient.addColorStop(0, "#062c43");
-    bgGradient.addColorStop(0.5, "#031926");
-    bgGradient.addColorStop(1, "#010910");
+    if (this.currentLevel === 2) {
+      bgGradient.addColorStop(0, "#031826");
+      bgGradient.addColorStop(0.5, "#010c14");
+      bgGradient.addColorStop(1, "#000408");
+    } else {
+      bgGradient.addColorStop(0, "#062c43");
+      bgGradient.addColorStop(0.5, "#031926");
+      bgGradient.addColorStop(1, "#010910");
+    }
     ctx.fillStyle = bgGradient;
     ctx.fillRect(0, 0, width, height);
 
@@ -499,6 +533,7 @@ class GameEngine {
     ctx.restore();
 
     this.renderTrenchWalls(ctx, width, height);
+    this.renderPressureZones(ctx);
     this.renderMachinery(ctx, width, height);
     this.renderVents(ctx, width, height);
     this.renderDecorations(ctx, width, height);
@@ -545,13 +580,21 @@ class GameEngine {
 
       ctx.fillStyle = won ? "#6ee7b7" : "#fca5a5";
       ctx.font = "700 22px system-ui, sans-serif";
-      ctx.fillText(won ? "Level 1 Complete!" : "Hull Breached!", this.width * 0.5, this.height * 0.5 - 24);
+      ctx.fillText(
+        won ? `Level ${this.currentLevel} Complete!` : "Hull Breached!",
+        this.width * 0.5,
+        this.height * 0.5 - 24
+      );
       ctx.fillStyle = "#e0f2fe";
       ctx.font = "14px system-ui, sans-serif";
       ctx.fillText(`Final Score: ${this.score}`, this.width * 0.5, this.height * 0.5 + 4);
       ctx.fillStyle = "#cbd5e1";
       ctx.font = "13px system-ui, sans-serif";
-      ctx.fillText("Press [R] to Restart or [Esc] for Menu", this.width * 0.5, this.height * 0.5 + 34);
+      const hint =
+        won && this.currentLevel === 1
+          ? "[N] Next Level  |  [R] Replay  |  [Esc] Menu"
+          : "Press [R] to Restart or [Esc] for Menu";
+      ctx.fillText(hint, this.width * 0.5, this.height * 0.5 + 34);
     }
     ctx.restore();
   }
@@ -578,7 +621,11 @@ class GameEngine {
 
     ctx.fillStyle = "#67e8f9";
     ctx.font = "700 12px system-ui, sans-serif";
-    ctx.fillText("LEVEL 1: ABYSSAL CALIBRATION", 28, 34);
+    ctx.fillText(
+      this.currentLevel === 2 ? "LEVEL 2: HADAL TRENCH" : "LEVEL 1: ABYSSAL CALIBRATION",
+      28,
+      34
+    );
 
     ctx.fillStyle = "#e0f2fe";
     ctx.font = "600 12px system-ui, sans-serif";
@@ -815,6 +862,29 @@ class GameEngine {
     ctx.arc(10, -2, 5, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.restore();
+  }
+
+  renderPressureZones(ctx) {
+    if (this.pressureZones.length === 0) return;
+    ctx.save();
+    for (const z of this.pressureZones) {
+      const pulse = 0.65 + 0.35 * Math.sin(this.elapsedTime * 3.5 + z.x);
+      const grad = ctx.createRadialGradient(z.x, z.y, 6, z.x, z.y, z.radius);
+      grad.addColorStop(0, `rgba(168, 85, 247, ${0.28 * pulse})`);
+      grad.addColorStop(1, "rgba(168, 85, 247, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(192, 132, 252, ${0.5 * pulse})`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 

@@ -18,7 +18,10 @@ class GameEngine {
     this.state = "menu"; // "menu" | "playing" | "instructions" | "exited"
 
     this.particles = [];
-    this.particleCount = 60;
+    this.particleCount = 75;
+    this.bubbles = [];
+    this.vents = [];
+    this.flora = [];
 
     this.overlays = {
       menu: document.getElementById("mainMenu"),
@@ -34,7 +37,7 @@ class GameEngine {
     this.handleResize();
     window.addEventListener("resize", this.handleResize);
     this.bindUI();
-    this.initParticles();
+    this.initEnvironment();
     this.setState("menu");
     this.start();
   }
@@ -86,6 +89,41 @@ class GameEngine {
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.initEnvironment();
+  }
+
+  initEnvironment() {
+    this.initParticles();
+
+    this.vents = [
+      { xRatio: 0.22, width: 42, height: 55, phase: 0.0 },
+      { xRatio: 0.54, width: 54, height: 70, phase: 1.8 },
+      { xRatio: 0.81, width: 38, height: 48, phase: 3.4 },
+    ];
+
+    this.flora = [];
+    const floraCount = 18;
+    for (let i = 0; i < floraCount; i++) {
+      this.flora.push({
+        xRatio: 0.08 + (i / (floraCount - 1)) * 0.84,
+        height: 36 + (i % 4) * 18,
+        phase: i * 0.7,
+        hue: i % 3 === 0 ? 185 : 165,
+      });
+    }
+
+    this.bubbles = [];
+    for (let i = 0; i < 28; i++) {
+      const vent = this.vents[i % this.vents.length];
+      this.bubbles.push({
+        ventIndex: i % this.vents.length,
+        offsetX: (Math.random() - 0.5) * vent.width * 0.6,
+        y: Math.random() * this.height,
+        radius: 1.5 + Math.random() * 3.5,
+        speedY: 28 + Math.random() * 35,
+        alpha: 0.25 + Math.random() * 0.45,
+      });
+    }
   }
 
   initParticles() {
@@ -134,6 +172,15 @@ class GameEngine {
       if (p.x < -10) p.x = this.width + 10;
       if (p.x > this.width + 10) p.x = -10;
     }
+
+    for (const b of this.bubbles) {
+      b.y -= b.speedY * dt;
+      if (b.y < -15) {
+        const vent = this.vents[b.ventIndex];
+        b.y = this.height - vent.height * 0.8;
+        b.offsetX = (Math.random() - 0.5) * vent.width * 0.55;
+      }
+    }
   }
 
   render() {
@@ -174,6 +221,160 @@ class GameEngine {
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
       ctx.fill();
+    }
+    ctx.restore();
+
+    this.renderTrenchWalls(ctx, width, height);
+    this.renderMachinery(ctx, width, height);
+    this.renderVents(ctx, width, height);
+    this.renderDecorations(ctx, width, height);
+    this.renderBubbles(ctx, width);
+  }
+
+  renderTrenchWalls(ctx, width, height) {
+    // Left abyssal cliff
+    ctx.save();
+    ctx.fillStyle = "#020e17";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(width * 0.08, 0);
+    ctx.lineTo(width * 0.11, height * 0.22);
+    ctx.lineTo(width * 0.07, height * 0.45);
+    ctx.lineTo(width * 0.12, height * 0.72);
+    ctx.lineTo(width * 0.09, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Right abyssal cliff
+    ctx.beginPath();
+    ctx.moveTo(width, 0);
+    ctx.lineTo(width * 0.92, 0);
+    ctx.lineTo(width * 0.89, height * 0.26);
+    ctx.lineTo(width * 0.93, height * 0.52);
+    ctx.lineTo(width * 0.88, height * 0.76);
+    ctx.lineTo(width * 0.91, height);
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Seabed floor
+    ctx.fillStyle = "#01070d";
+    ctx.beginPath();
+    ctx.moveTo(0, height - 28);
+    ctx.lineTo(width * 0.25, height - 42);
+    ctx.lineTo(width * 0.5, height - 30);
+    ctx.lineTo(width * 0.75, height - 44);
+    ctx.lineTo(width, height - 26);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  renderVents(ctx, width, height) {
+    ctx.save();
+    for (const vent of this.vents) {
+      const vx = width * vent.xRatio;
+      const vy = height - 26;
+      const pulse = 0.65 + 0.35 * Math.sin(this.elapsedTime * 2.4 + vent.phase);
+
+      // Thermal glow
+      const glow = ctx.createRadialGradient(vx, vy - vent.height * 0.7, 4, vx, vy - vent.height * 0.7, 90);
+      glow.addColorStop(0, `rgba(255, 115, 45, ${0.42 * pulse})`);
+      glow.addColorStop(0.5, `rgba(255, 70, 20, ${0.14 * pulse})`);
+      glow.addColorStop(1, "rgba(255, 70, 20, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(vx, vy - vent.height * 0.7, 90, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Vent chimney
+      ctx.fillStyle = "#0a1c28";
+      ctx.beginPath();
+      ctx.moveTo(vx - vent.width * 0.5, vy);
+      ctx.lineTo(vx - vent.width * 0.22, vy - vent.height);
+      ctx.lineTo(vx + vent.width * 0.22, vy - vent.height);
+      ctx.lineTo(vx + vent.width * 0.5, vy);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing rim
+      ctx.fillStyle = `rgba(255, 140, 60, ${0.75 * pulse})`;
+      ctx.fillRect(vx - vent.width * 0.2, vy - vent.height - 2, vent.width * 0.4, 4);
+    }
+    ctx.restore();
+  }
+
+  renderMachinery(ctx, width, height) {
+    ctx.save();
+    const pylons = [
+      { x: width * 0.14, y: height * 0.58, side: 1 },
+      { x: width * 0.86, y: height * 0.42, side: -1 },
+    ];
+
+    for (const p of pylons) {
+      // Support strut
+      ctx.strokeStyle = "#16384d";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(p.x - p.side * 50, p.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+
+      // Sensor housing
+      ctx.fillStyle = "#0e2a3b";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(p.x - 14, p.y - 22, 28, 44, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Pulsing interferometer beacon
+      const beaconAlpha = 0.5 + 0.5 * Math.sin(this.elapsedTime * 3 + p.x);
+      ctx.fillStyle = `rgba(56, 189, 248, ${beaconAlpha})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 8, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  renderDecorations(ctx, width, height) {
+    ctx.save();
+    for (const f of this.flora) {
+      const fx = width * f.xRatio;
+      const fy = height - 24;
+      const sway = Math.sin(this.elapsedTime * 1.6 + f.phase) * 10;
+
+      ctx.strokeStyle = `hsla(${f.hue}, 70%, 45%, 0.55)`;
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.quadraticCurveTo(fx + sway * 0.5, fy - f.height * 0.5, fx + sway, fy - f.height);
+      ctx.stroke();
+
+      ctx.fillStyle = `hsla(${f.hue}, 90%, 70%, 0.8)`;
+      ctx.beginPath();
+      ctx.arc(fx + sway, fy - f.height, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  renderBubbles(ctx, width) {
+    ctx.save();
+    for (const b of this.bubbles) {
+      const vent = this.vents[b.ventIndex];
+      const bx = width * vent.xRatio + b.offsetX + Math.sin(this.elapsedTime * 2 + b.y * 0.03) * 4;
+      ctx.strokeStyle = `rgba(186, 230, 253, ${b.alpha})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(bx, b.y, b.radius, 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.restore();
   }

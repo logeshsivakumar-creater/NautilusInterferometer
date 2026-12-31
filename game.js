@@ -24,6 +24,7 @@ class GameEngine {
     this.flora = [];
     this.nodes = [];
     this.splitters = [];
+    this.pylons = [];
     this.ripples = [];
     this.rippleSpawnTimer = 0;
     this.interferenceActive = false;
@@ -92,6 +93,7 @@ class GameEngine {
       if (this.state === "playing" && !e.repeat) {
         if (key === "1" || key === "q") this.shiftSplitter(0);
         if (key === "2" || key === "e") this.shiftSplitter(1);
+        if (key === "f") this.toggleNearestPylon();
       }
     });
 
@@ -110,7 +112,22 @@ class GameEngine {
           this.shiftSplitter(idx);
         }
       });
+
+      this.pylons.forEach((p) => {
+        if (Math.hypot(mx - p.x, my - p.y) <= 32) {
+          p.active = !p.active;
+        }
+      });
     });
+  }
+
+  toggleNearestPylon() {
+    for (const p of this.pylons) {
+      if (Math.hypot(this.player.x - p.x, this.player.y - p.y) <= 95) {
+        p.active = !p.active;
+        break;
+      }
+    }
   }
 
   shiftSplitter(index) {
@@ -203,6 +220,11 @@ class GameEngine {
       { x: this.width * 0.42, baseY: channelY, y: channelY, targetY: channelY, slot: 1, label: "1 / Q" },
       { x: this.width * 0.58, baseY: channelY, y: channelY, targetY: channelY, slot: 1, label: "2 / E" },
     ];
+
+    this.pylons = [
+      { x: this.width * 0.14, y: this.height * 0.58, side: 1, active: true },
+      { x: this.width * 0.86, y: this.height * 0.42, side: -1, active: true },
+    ];
   }
 
   initParticles() {
@@ -271,9 +293,12 @@ class GameEngine {
   }
 
   updateRipples(dt) {
-    // Interference is active when all wave-splitters are aligned in the center slot (slot === 1)
+    const machineryOnline = this.pylons.length > 0 && this.pylons.every((p) => p.active);
+    // Interference is active when machinery is online and all wave-splitters are aligned
     this.interferenceActive =
-      this.splitters.length > 0 && this.splitters.every((s) => s.slot === 1);
+      machineryOnline &&
+      this.splitters.length > 0 &&
+      this.splitters.every((s) => s.slot === 1);
 
     this.rippleSpawnTimer -= dt;
     if (this.rippleSpawnTimer <= 0 && this.vents.length > 0) {
@@ -699,12 +724,7 @@ class GameEngine {
 
   renderMachinery(ctx, width, height) {
     ctx.save();
-    const pylons = [
-      { x: width * 0.14, y: height * 0.58, side: 1 },
-      { x: width * 0.86, y: height * 0.42, side: -1 },
-    ];
-
-    for (const p of pylons) {
+    for (const p of this.pylons) {
       // Support strut
       ctx.strokeStyle = "#16384d";
       ctx.lineWidth = 6;
@@ -715,7 +735,7 @@ class GameEngine {
 
       // Sensor housing
       ctx.fillStyle = "#0e2a3b";
-      ctx.strokeStyle = "#38bdf8";
+      ctx.strokeStyle = p.active ? "#38bdf8" : "#f59e0b";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(p.x - 14, p.y - 22, 28, 44, 6);
@@ -723,11 +743,21 @@ class GameEngine {
       ctx.stroke();
 
       // Pulsing interferometer beacon
-      const beaconAlpha = 0.5 + 0.5 * Math.sin(this.elapsedTime * 3 + p.x);
-      ctx.fillStyle = `rgba(56, 189, 248, ${beaconAlpha})`;
+      const beaconAlpha = p.active ? 0.5 + 0.5 * Math.sin(this.elapsedTime * 3 + p.x) : 0.35;
+      ctx.fillStyle = p.active
+        ? `rgba(56, 189, 248, ${beaconAlpha})`
+        : `rgba(245, 158, 11, ${beaconAlpha})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y - 8, 4.5, 0, Math.PI * 2);
       ctx.fill();
+
+      // Proximity interaction prompt
+      if (this.state === "playing" && Math.hypot(this.player.x - p.x, this.player.y - p.y) <= 95) {
+        ctx.fillStyle = "rgba(224, 242, 254, 0.9)";
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(p.active ? "[F] Deactivate" : "[F] Activate", p.x, p.y - 30);
+      }
     }
     ctx.restore();
   }

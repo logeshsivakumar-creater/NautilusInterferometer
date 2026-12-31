@@ -104,7 +104,10 @@ class GameEngine {
       if (this.state === "playing" && !e.repeat) {
         if (key === "1" || key === "q") this.shiftSplitter(0);
         if (key === "2" || key === "e") this.shiftSplitter(1);
-        if (key === "f") this.toggleNearestPylon();
+        if (key === "f") {
+          this.toggleNearestPylon();
+          this.toggleNearestNode();
+        }
         if (key === "g") {
           this.frictionMode = this.frictionMode === "high" ? "zero" : "high";
         }
@@ -139,7 +142,22 @@ class GameEngine {
           p.active = !p.active;
         }
       });
+
+      this.nodes.forEach((n) => {
+        if (Math.hypot(mx - n.x, my - n.y) <= n.radius + 10) {
+          n.tuned = !n.tuned;
+        }
+      });
     });
+  }
+
+  toggleNearestNode() {
+    for (const n of this.nodes) {
+      if (Math.hypot(this.player.x - n.x, this.player.y - n.y) <= 85) {
+        n.tuned = !n.tuned;
+        break;
+      }
+    }
   }
 
   toggleNearestPylon() {
@@ -273,8 +291,14 @@ class GameEngine {
     }
 
     this.nodes = [
-      { x: this.width * 0.26, y: this.height * 0.34, radius: 18, phase: 0 },
-      { x: this.width * 0.74, y: this.height * 0.34, radius: 18, phase: Math.PI * 0.5 },
+      { x: this.width * 0.26, y: this.height * 0.34, radius: 18, phase: 0, tuned: true },
+      {
+        x: this.width * 0.74,
+        y: this.height * 0.34,
+        radius: 18,
+        phase: Math.PI * 0.5,
+        tuned: this.currentLevel === 1,
+      },
     ];
 
     const channelY = this.height * 0.34;
@@ -387,22 +411,24 @@ class GameEngine {
 
   updateRipples(dt) {
     const machineryOnline = this.pylons.length > 0 && this.pylons.every((p) => p.active);
-    // Interference is active when machinery is online and all wave-splitters are aligned
+    const nodesTuned = this.nodes.length > 0 && this.nodes.every((n) => n.tuned);
+    // Interference is active when machinery is online, both nodes are tuned, and all splitters are aligned
     this.interferenceActive =
       machineryOnline &&
+      nodesTuned &&
       this.splitters.length > 0 &&
       this.splitters.every((s) => s.slot === 1);
 
     this.rippleSpawnTimer -= dt;
     if (this.rippleSpawnTimer <= 0 && this.vents.length > 0) {
-      this.rippleSpawnTimer = 2.6;
+      this.rippleSpawnTimer = this.currentLevel === 2 ? 1.7 : 2.6;
       const vent = this.vents[Math.floor(Math.random() * this.vents.length)];
       this.ripples.push({
         x: this.width * vent.xRatio,
         y: this.height - vent.height - 20,
         radius: 10,
         maxRadius: Math.max(this.width, this.height) * 0.55,
-        speed: 115,
+        speed: this.currentLevel === 2 ? 155 : 115,
         cancelled: false,
         alpha: 0.85,
       });
@@ -839,17 +865,24 @@ class GameEngine {
       ctx.fill();
 
       ctx.fillStyle = "#082f49";
-      ctx.strokeStyle = "#67e8f9";
+      ctx.strokeStyle = node.tuned ? "#67e8f9" : "#f59e0b";
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#bae6fd";
+      ctx.fillStyle = node.tuned ? "#bae6fd" : "#fbbf24";
       ctx.beginPath();
       ctx.arc(node.x, node.y, 6 * pulse, 0, Math.PI * 2);
       ctx.fill();
+
+      if (this.state === "playing" && Math.hypot(this.player.x - node.x, this.player.y - node.y) <= 85) {
+        ctx.fillStyle = "rgba(224, 242, 254, 0.9)";
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(node.tuned ? "[F] Detune Node" : "[F] Tune Node", node.x, node.y - node.radius - 10);
+      }
       ctx.restore();
     }
   }

@@ -23,6 +23,21 @@ class GameEngine {
     this.vents = [];
     this.flora = [];
 
+    this.keys = new Set();
+    this.player = {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      radius: 22,
+      accel: 1200,
+      maxSpeed: 320,
+      drag: 4.5,
+      facing: 1,
+      tilt: 0,
+      propellerAngle: 0,
+    };
+
     this.overlays = {
       menu: document.getElementById("mainMenu"),
       instructions: document.getElementById("instructionsModal"),
@@ -64,14 +79,23 @@ class GameEngine {
     });
 
     window.addEventListener("keydown", (e) => {
+      this.keys.add(e.key.toLowerCase());
       if (e.key === "Escape" && (this.state === "playing" || this.state === "instructions")) {
         this.setState("menu");
       }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      this.keys.delete(e.key.toLowerCase());
     });
   }
 
   setState(newState) {
     this.state = newState;
+
+    if (newState === "playing") {
+      this.resetPlayer();
+    }
 
     Object.entries(this.overlays).forEach(([key, el]) => {
       if (!el) return;
@@ -90,6 +114,17 @@ class GameEngine {
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.initEnvironment();
+    if (this.player.x === 0 && this.player.y === 0) {
+      this.resetPlayer();
+    }
+  }
+
+  resetPlayer() {
+    this.player.x = this.width * 0.5;
+    this.player.y = this.height * 0.45;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.tilt = 0;
   }
 
   initEnvironment() {
@@ -181,6 +216,70 @@ class GameEngine {
         b.offsetX = (Math.random() - 0.5) * vent.width * 0.55;
       }
     }
+
+    if (this.state === "playing") {
+      this.updatePlayer(dt);
+    }
+  }
+
+  updatePlayer(dt) {
+    const p = this.player;
+    let ax = 0;
+    let ay = 0;
+
+    if (this.keys.has("a") || this.keys.has("arrowleft")) ax -= 1;
+    if (this.keys.has("d") || this.keys.has("arrowright")) ax += 1;
+    if (this.keys.has("w") || this.keys.has("arrowup")) ay -= 1;
+    if (this.keys.has("s") || this.keys.has("arrowdown")) ay += 1;
+
+    if (ax !== 0 && ay !== 0) {
+      const inv = 1 / Math.SQRT2;
+      ax *= inv;
+      ay *= inv;
+    }
+
+    p.vx += ax * p.accel * dt;
+    p.vy += ay * p.accel * dt;
+
+    // Water drag
+    p.vx -= p.vx * p.drag * dt;
+    p.vy -= p.vy * p.drag * dt;
+
+    // Clamp max speed
+    const speed = Math.hypot(p.vx, p.vy);
+    if (speed > p.maxSpeed) {
+      p.vx = (p.vx / speed) * p.maxSpeed;
+      p.vy = (p.vy / speed) * p.maxSpeed;
+    }
+
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    if (ax !== 0) p.facing = ax > 0 ? 1 : -1;
+    p.tilt += ((p.vy / p.maxSpeed) * 0.28 * p.facing - p.tilt) * Math.min(1, dt * 10);
+    p.propellerAngle += (4 + speed * 0.06) * dt;
+
+    // Chamber wall & floor collision detection
+    const minX = this.width * 0.12 + p.radius;
+    const maxX = this.width * 0.88 - p.radius;
+    const minY = p.radius + 16;
+    const maxY = this.height - 44 - p.radius;
+
+    if (p.x < minX) {
+      p.x = minX;
+      p.vx = Math.max(0, p.vx);
+    } else if (p.x > maxX) {
+      p.x = maxX;
+      p.vx = Math.min(0, p.vx);
+    }
+
+    if (p.y < minY) {
+      p.y = minY;
+      p.vy = Math.max(0, p.vy);
+    } else if (p.y > maxY) {
+      p.y = maxY;
+      p.vy = Math.min(0, p.vy);
+    }
   }
 
   render() {
@@ -229,6 +328,66 @@ class GameEngine {
     this.renderVents(ctx, width, height);
     this.renderDecorations(ctx, width, height);
     this.renderBubbles(ctx, width);
+
+    if (this.state === "playing") {
+      this.renderPlayer(ctx);
+    }
+  }
+
+  renderPlayer(ctx) {
+    const p = this.player;
+    const bob = Math.sin(this.elapsedTime * 3) * 3;
+
+    ctx.save();
+    ctx.translate(p.x, p.y + bob);
+    ctx.scale(p.facing, 1);
+    ctx.rotate(p.tilt);
+
+    // Headlight beam
+    const beam = ctx.createLinearGradient(16, 0, 140, 0);
+    beam.addColorStop(0, "rgba(186, 230, 253, 0.35)");
+    beam.addColorStop(1, "rgba(186, 230, 253, 0)");
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(18, -4);
+    ctx.lineTo(140, -34);
+    ctx.lineTo(140, 34);
+    ctx.lineTo(18, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Propeller
+    const propScale = Math.cos(p.propellerAngle);
+    ctx.strokeStyle = "#7dd3fc";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-26, -9 * propScale);
+    ctx.lineTo(-26, 9 * propScale);
+    ctx.stroke();
+
+    // Submarine hull
+    ctx.fillStyle = "#0e4a6b";
+    ctx.strokeStyle = "#67e8f9";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 24, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Conning tower
+    ctx.fillStyle = "#155e75";
+    ctx.beginPath();
+    ctx.roundRect(-8, -20, 14, 8, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing viewport
+    ctx.fillStyle = "#bae6fd";
+    ctx.beginPath();
+    ctx.arc(10, -2, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
   }
 
   renderTrenchWalls(ctx, width, height) {

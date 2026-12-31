@@ -29,6 +29,8 @@ class GameEngine {
     this.rippleSpawnTimer = 0;
     this.interferenceActive = false;
     this.frictionMode = "high"; // "high" | "zero"
+    this.levelComplete = false;
+    this.exitPortal = { x: 0, y: 0, radius: 28 };
 
     this.keys = new Set();
     this.player = {
@@ -97,6 +99,9 @@ class GameEngine {
         if (key === "f") this.toggleNearestPylon();
         if (key === "g") {
           this.frictionMode = this.frictionMode === "high" ? "zero" : "high";
+        }
+        if (key === "r" && this.levelComplete) {
+          this.resetPlayer();
         }
       }
     });
@@ -179,6 +184,8 @@ class GameEngine {
     this.player.tilt = 0;
     this.ripples = [];
     this.rippleSpawnTimer = 1.0;
+    this.levelComplete = false;
+    this.initEnvironment();
   }
 
   initEnvironment() {
@@ -220,10 +227,17 @@ class GameEngine {
     ];
 
     const channelY = this.height * 0.34;
+    const offsets = [-34, 0, 34];
     this.splitters = [
-      { x: this.width * 0.42, baseY: channelY, y: channelY, targetY: channelY, slot: 1, label: "1 / Q" },
-      { x: this.width * 0.58, baseY: channelY, y: channelY, targetY: channelY, slot: 1, label: "2 / E" },
+      { x: this.width * 0.42, baseY: channelY, y: channelY + offsets[0], targetY: channelY + offsets[0], slot: 0, label: "1 / Q" },
+      { x: this.width * 0.58, baseY: channelY, y: channelY + offsets[2], targetY: channelY + offsets[2], slot: 2, label: "2 / E" },
     ];
+
+    this.exitPortal = {
+      x: this.width * 0.80,
+      y: this.height * 0.72,
+      radius: 28,
+    };
 
     this.pylons = [
       { x: this.width * 0.14, y: this.height * 0.58, side: 1, active: true },
@@ -293,6 +307,15 @@ class GameEngine {
         s.y += (s.targetY - s.y) * Math.min(1, dt * 12);
       }
       this.updateRipples(dt);
+
+      if (
+        this.interferenceActive &&
+        !this.levelComplete &&
+        Math.hypot(this.player.x - this.exitPortal.x, this.player.y - this.exitPortal.y) <=
+          this.player.radius + this.exitPortal.radius
+      ) {
+        this.levelComplete = true;
+      }
     }
   }
 
@@ -453,9 +476,48 @@ class GameEngine {
       this.renderRipples(ctx);
       this.renderInterferometer(ctx);
       this.renderSplitters(ctx);
+      this.renderExitPortal(ctx);
       this.renderPlayer(ctx);
       this.renderFrictionHUD(ctx);
     }
+  }
+
+  renderExitPortal(ctx) {
+    const ex = this.exitPortal;
+    const unlocked = this.interferenceActive;
+    const pulse = 0.75 + 0.25 * Math.sin(this.elapsedTime * 4);
+
+    ctx.save();
+    ctx.strokeStyle = unlocked ? `rgba(52, 211, 153, ${pulse})` : "rgba(148, 163, 184, 0.45)";
+    ctx.fillStyle = unlocked ? "rgba(16, 185, 129, 0.18)" : "rgba(15, 23, 42, 0.45)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(ex.x, ex.y, ex.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = unlocked ? "#6ee7b7" : "#94a3b8";
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(unlocked ? "EXIT OPEN" : "EXIT LOCKED", ex.x, ex.y - ex.radius - 10);
+
+    if (this.levelComplete) {
+      ctx.fillStyle = "rgba(5, 28, 44, 0.88)";
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(this.width * 0.5 - 170, this.height * 0.5 - 52, 340, 104, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#6ee7b7";
+      ctx.font = "700 22px system-ui, sans-serif";
+      ctx.fillText("Level 1 Complete!", this.width * 0.5, this.height * 0.5 - 12);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.fillText("Press [R] to Replay or [Esc] for Menu", this.width * 0.5, this.height * 0.5 + 22);
+    }
+    ctx.restore();
   }
 
   renderFrictionHUD(ctx) {

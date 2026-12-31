@@ -30,9 +30,13 @@ class GameEngine {
     this.interferenceActive = false;
     this.frictionMode = "high"; // "high" | "zero"
     this.levelComplete = false;
+    this.levelFailed = false;
     this.exitPortal = { x: 0, y: 0, radius: 28 };
     this.score = 0;
     this.levelTime = 0;
+    this.health = 3;
+    this.maxHealth = 3;
+    this.invulnTimer = 0;
 
     this.keys = new Set();
     this.player = {
@@ -102,7 +106,7 @@ class GameEngine {
         if (key === "g") {
           this.frictionMode = this.frictionMode === "high" ? "zero" : "high";
         }
-        if (key === "r" && this.levelComplete) {
+        if (key === "r") {
           this.resetPlayer();
         }
       }
@@ -187,8 +191,11 @@ class GameEngine {
     this.ripples = [];
     this.rippleSpawnTimer = 1.0;
     this.levelComplete = false;
+    this.levelFailed = false;
     this.score = 0;
     this.levelTime = 0;
+    this.health = this.maxHealth;
+    this.invulnTimer = 0;
     this.initEnvironment();
   }
 
@@ -306,10 +313,11 @@ class GameEngine {
     }
 
     if (this.state === "playing") {
-      if (!this.levelComplete) {
+      if (!this.levelComplete && !this.levelFailed) {
         this.levelTime += dt;
+        if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+        this.updatePlayer(dt);
       }
-      this.updatePlayer(dt);
       for (const s of this.splitters) {
         s.y += (s.targetY - s.y) * Math.min(1, dt * 12);
       }
@@ -318,6 +326,7 @@ class GameEngine {
       if (
         this.interferenceActive &&
         !this.levelComplete &&
+        !this.levelFailed &&
         Math.hypot(this.player.x - this.exitPortal.x, this.player.y - this.exitPortal.y) <=
           this.player.radius + this.exitPortal.radius
       ) {
@@ -356,8 +365,20 @@ class GameEngine {
 
       if (this.interferenceActive && !r.cancelled && r.radius > 45) {
         r.cancelled = true;
-        if (!this.levelComplete) {
+        if (!this.levelComplete && !this.levelFailed) {
           this.score += 25;
+        }
+      }
+
+      // Check destructive ripple collision with player
+      if (!r.cancelled && !this.levelComplete && !this.levelFailed && this.invulnTimer <= 0) {
+        const distToPlayer = Math.hypot(this.player.x - r.x, this.player.y - r.y);
+        if (Math.abs(distToPlayer - r.radius) <= this.player.radius * 0.75) {
+          this.health = Math.max(0, this.health - 1);
+          this.invulnTimer = 1.2;
+          if (this.health <= 0) {
+            this.levelFailed = true;
+          }
         }
       }
 
@@ -512,21 +533,25 @@ class GameEngine {
     ctx.textAlign = "center";
     ctx.fillText(unlocked ? "EXIT OPEN" : "EXIT LOCKED", ex.x, ex.y - ex.radius - 10);
 
-    if (this.levelComplete) {
-      ctx.fillStyle = "rgba(5, 28, 44, 0.88)";
-      ctx.strokeStyle = "#34d399";
+    if (this.levelComplete || this.levelFailed) {
+      const won = this.levelComplete;
+      ctx.fillStyle = "rgba(5, 28, 44, 0.9)";
+      ctx.strokeStyle = won ? "#34d399" : "#f87171";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(this.width * 0.5 - 170, this.height * 0.5 - 52, 340, 104, 14);
+      ctx.roundRect(this.width * 0.5 - 180, this.height * 0.5 - 64, 360, 128, 14);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#6ee7b7";
+      ctx.fillStyle = won ? "#6ee7b7" : "#fca5a5";
       ctx.font = "700 22px system-ui, sans-serif";
-      ctx.fillText("Level 1 Complete!", this.width * 0.5, this.height * 0.5 - 12);
+      ctx.fillText(won ? "Level 1 Complete!" : "Hull Breached!", this.width * 0.5, this.height * 0.5 - 24);
+      ctx.fillStyle = "#e0f2fe";
+      ctx.font = "14px system-ui, sans-serif";
+      ctx.fillText(`Final Score: ${this.score}`, this.width * 0.5, this.height * 0.5 + 4);
       ctx.fillStyle = "#cbd5e1";
       ctx.font = "13px system-ui, sans-serif";
-      ctx.fillText("Press [R] to Replay or [Esc] for Menu", this.width * 0.5, this.height * 0.5 + 22);
+      ctx.fillText("Press [R] to Restart or [Esc] for Menu", this.width * 0.5, this.height * 0.5 + 34);
     }
     ctx.restore();
   }
@@ -557,7 +582,7 @@ class GameEngine {
 
     ctx.fillStyle = "#e0f2fe";
     ctx.font = "600 12px system-ui, sans-serif";
-    ctx.fillText(`SCORE: ${this.score}   |   TIME: ${mins}:${secs}`, 28, 56);
+    ctx.fillText(`SCORE: ${this.score}  |  TIME: ${mins}:${secs}  |  HULL: ${this.health}/${this.maxHealth}`, 28, 56);
 
     ctx.fillStyle = "#bae6fd";
     ctx.font = "12px system-ui, sans-serif";

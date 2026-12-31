@@ -31,6 +31,8 @@ class GameEngine {
     this.frictionMode = "high"; // "high" | "zero"
     this.levelComplete = false;
     this.exitPortal = { x: 0, y: 0, radius: 28 };
+    this.score = 0;
+    this.levelTime = 0;
 
     this.keys = new Set();
     this.player = {
@@ -185,6 +187,8 @@ class GameEngine {
     this.ripples = [];
     this.rippleSpawnTimer = 1.0;
     this.levelComplete = false;
+    this.score = 0;
+    this.levelTime = 0;
     this.initEnvironment();
   }
 
@@ -302,6 +306,9 @@ class GameEngine {
     }
 
     if (this.state === "playing") {
+      if (!this.levelComplete) {
+        this.levelTime += dt;
+      }
       this.updatePlayer(dt);
       for (const s of this.splitters) {
         s.y += (s.targetY - s.y) * Math.min(1, dt * 12);
@@ -315,6 +322,7 @@ class GameEngine {
           this.player.radius + this.exitPortal.radius
       ) {
         this.levelComplete = true;
+        this.score += 250;
       }
     }
   }
@@ -348,6 +356,9 @@ class GameEngine {
 
       if (this.interferenceActive && !r.cancelled && r.radius > 45) {
         r.cancelled = true;
+        if (!this.levelComplete) {
+          this.score += 25;
+        }
       }
 
       if (r.cancelled) {
@@ -523,22 +534,65 @@ class GameEngine {
   renderFrictionHUD(ctx) {
     ctx.save();
     const isZero = this.frictionMode === "zero";
-    ctx.fillStyle = "rgba(5, 28, 44, 0.78)";
-    ctx.strokeStyle = isZero ? "#67e8f9" : "#38bdf8";
+    const alignedCount = this.splitters.filter((s) => s.slot === 1).length;
+    const activePylons = this.pylons.filter((p) => p.active).length;
+    const mins = String(Math.floor(this.levelTime / 60)).padStart(2, "0");
+    const secs = String(Math.floor(this.levelTime % 60)).padStart(2, "0");
+
+    // Top-left HUD panel
+    ctx.fillStyle = "rgba(5, 28, 44, 0.82)";
+    ctx.strokeStyle = "rgba(103, 232, 249, 0.35)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(18, 18, 220, 36, 8);
+    ctx.roundRect(16, 16, 260, 108, 10);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = isZero ? "#67e8f9" : "#bae6fd";
-    ctx.font = "600 12px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
+
+    ctx.fillStyle = "#67e8f9";
+    ctx.font = "700 12px system-ui, sans-serif";
+    ctx.fillText("LEVEL 1: ABYSSAL CALIBRATION", 28, 34);
+
+    ctx.fillStyle = "#e0f2fe";
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.fillText(`SCORE: ${this.score}   |   TIME: ${mins}:${secs}`, 28, 56);
+
+    ctx.fillStyle = "#bae6fd";
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.fillText(
+      `PROGRESS: Splitters ${alignedCount}/${this.splitters.length} · Pylons ${activePylons}/${this.pylons.length}`,
+      28,
+      78
+    );
+
+    ctx.fillStyle = isZero ? "#67e8f9" : "#7dd3fc";
+    ctx.font = "600 12px system-ui, sans-serif";
     ctx.fillText(
       `[G] FRICTION: ${isZero ? "ZERO-FRICTION" : "HIGH-FRICTION"}`,
-      30,
-      36
+      28,
+      100
+    );
+
+    // Bottom-center on-screen instructions bar
+    const barW = Math.min(this.width - 32, 680);
+    const barX = (this.width - barW) * 0.5;
+    const barY = this.height - 42;
+    ctx.fillStyle = "rgba(5, 28, 44, 0.75)";
+    ctx.strokeStyle = "rgba(103, 232, 249, 0.25)";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, 28, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      "WASD/Arrows: Move  |  1/Q & 2/E or Click: Shift Splitters  |  F: Toggle Pylon  |  G: Friction  |  Esc: Menu",
+      this.width * 0.5,
+      barY + 14
     );
     ctx.restore();
   }

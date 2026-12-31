@@ -414,7 +414,7 @@ class GameEngine {
           this.player.radius + this.exitPortal.radius
       ) {
         this.levelComplete = true;
-        this.score += 250;
+        this.score += this.currentLevel === 2 ? 500 : 250;
       }
     }
   }
@@ -719,6 +719,7 @@ class GameEngine {
     const isZero = this.frictionMode === "zero";
     const alignedCount = this.splitters.filter((s) => s.slot === 1).length;
     const activePylons = this.pylons.filter((p) => p.active).length;
+    const tunedNodes = this.nodes.filter((n) => n.tuned).length;
     const mins = String(Math.floor(this.levelTime / 60)).padStart(2, "0");
     const secs = String(Math.floor(this.levelTime % 60)).padStart(2, "0");
 
@@ -749,7 +750,7 @@ class GameEngine {
     ctx.fillStyle = "#bae6fd";
     ctx.font = "12px system-ui, sans-serif";
     ctx.fillText(
-      `PROGRESS: Splitters ${alignedCount}/${this.splitters.length} · Pylons ${activePylons}/${this.pylons.length}`,
+      `Splitters ${alignedCount}/${this.splitters.length} · Pylons ${activePylons}/${this.pylons.length} · Nodes ${tunedNodes}/${this.nodes.length}`,
       28,
       78
     );

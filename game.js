@@ -23,6 +23,7 @@ class GameEngine {
     this.vents = [];
     this.flora = [];
     this.nodes = [];
+    this.splitters = [];
 
     this.keys = new Set();
     this.player = {
@@ -80,15 +81,41 @@ class GameEngine {
     });
 
     window.addEventListener("keydown", (e) => {
-      this.keys.add(e.key.toLowerCase());
-      if (e.key === "Escape" && (this.state === "playing" || this.state === "instructions")) {
+      const key = e.key.toLowerCase();
+      this.keys.add(key);
+      if (key === "escape" && (this.state === "playing" || this.state === "instructions")) {
         this.setState("menu");
+      }
+      if (this.state === "playing" && !e.repeat) {
+        if (key === "1" || key === "q") this.shiftSplitter(0);
+        if (key === "2" || key === "e") this.shiftSplitter(1);
       }
     });
 
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.key.toLowerCase());
     });
+
+    this.canvas.addEventListener("click", (e) => {
+      if (this.state !== "playing") return;
+      const rect = this.canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      this.splitters.forEach((s, idx) => {
+        if (Math.hypot(mx - s.x, my - s.y) <= 28) {
+          this.shiftSplitter(idx);
+        }
+      });
+    });
+  }
+
+  shiftSplitter(index) {
+    const s = this.splitters[index];
+    if (!s) return;
+    s.slot = (s.slot + 1) % 3;
+    const offsets = [-34, 0, 34];
+    s.targetY = s.baseY + offsets[s.slot];
   }
 
   setState(newState) {
@@ -165,6 +192,12 @@ class GameEngine {
       { x: this.width * 0.26, y: this.height * 0.34, radius: 18, phase: 0 },
       { x: this.width * 0.74, y: this.height * 0.34, radius: 18, phase: Math.PI * 0.5 },
     ];
+
+    const channelY = this.height * 0.34;
+    this.splitters = [
+      { x: this.width * 0.42, baseY: channelY, y: channelY, targetY: channelY, slot: 1, label: "1 / Q" },
+      { x: this.width * 0.58, baseY: channelY, y: channelY, targetY: channelY, slot: 1, label: "2 / E" },
+    ];
   }
 
   initParticles() {
@@ -225,6 +258,9 @@ class GameEngine {
 
     if (this.state === "playing") {
       this.updatePlayer(dt);
+      for (const s of this.splitters) {
+        s.y += (s.targetY - s.y) * Math.min(1, dt * 12);
+      }
     }
   }
 
@@ -337,8 +373,54 @@ class GameEngine {
 
     if (this.state === "playing") {
       this.renderInterferometer(ctx);
+      this.renderSplitters(ctx);
       this.renderPlayer(ctx);
     }
+  }
+
+  renderSplitters(ctx) {
+    ctx.save();
+    for (const s of this.splitters) {
+      const aligned = s.slot === 1;
+
+      // Vertical rail
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.2)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.baseY - 42);
+      ctx.lineTo(s.x, s.baseY + 42);
+      ctx.stroke();
+
+      // Slot markers
+      for (const offset of [-34, 0, 34]) {
+        ctx.fillStyle = "rgba(125, 211, 252, 0.35)";
+        ctx.beginPath();
+        ctx.arc(s.x, s.baseY + offset, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Prism / Wave-splitter diamond
+      ctx.translate(s.x, s.y);
+      ctx.fillStyle = aligned ? "rgba(56, 189, 248, 0.35)" : "rgba(15, 58, 82, 0.75)";
+      ctx.strokeStyle = aligned ? "#67e8f9" : "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.lineTo(14, 0);
+      ctx.lineTo(0, 16);
+      ctx.lineTo(-14, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Keybind hint
+      ctx.fillStyle = "rgba(186, 230, 253, 0.75)";
+      ctx.font = "11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(s.label, 0, -22);
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    }
+    ctx.restore();
   }
 
   renderInterferometer(ctx) {

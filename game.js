@@ -44,6 +44,7 @@ class GameEngine {
     this.health = 3;
     this.maxHealth = 3;
     this.invulnTimer = 0;
+    this.audioCtx = null;
 
     this.keys = new Set();
     this.player = {
@@ -126,7 +127,10 @@ class GameEngine {
     window.addEventListener("keydown", (e) => {
       const key = e.key.toLowerCase();
       this.keys.add(key);
-      if (key === "escape" && (this.state === "playing" || this.state === "instructions")) {
+      if (
+        key === "escape" &&
+        (this.state === "playing" || this.state === "instructions" || this.state === "levelSelect")
+      ) {
         this.setState("menu");
       }
       if (this.state === "playing" && !e.repeat) {
@@ -215,12 +219,38 @@ class GameEngine {
     }
   }
 
+  playTone(freq, duration = 0.12, type = "sine", volume = 0.08) {
+    try {
+      if (!this.audioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        this.audioCtx = new AudioCtx();
+      }
+      if (this.audioCtx.state === "suspended") {
+        this.audioCtx.resume();
+      }
+      const osc = this.audioCtx.createOscillator();
+      const gain = this.audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, this.audioCtx.currentTime);
+      gain.gain.setValueAtTime(volume, this.audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(this.audioCtx.destination);
+      osc.start();
+      osc.stop(this.audioCtx.currentTime + duration);
+    } catch {
+      // Ignore audio errors if blocked by browser policy
+    }
+  }
+
   shiftSplitter(index) {
     const s = this.splitters[index];
     if (!s) return;
     s.slot = (s.slot + 1) % 3;
     const offsets = [-34, 0, 34];
     s.targetY = s.baseY + offsets[s.slot];
+    this.playTone(s.slot === 1 ? 660 : 440, 0.12, "triangle", 0.07);
   }
 
   setState(newState) {
@@ -460,6 +490,8 @@ class GameEngine {
       ) {
         this.levelComplete = true;
         this.score += this.currentLevel === 2 ? 500 : 250;
+        this.playTone(523.25, 0.18, "sine", 0.09);
+        setTimeout(() => this.playTone(659.25, 0.25, "sine", 0.09), 120);
         this.completedLevels.add(this.currentLevel);
         if (this.currentLevel === 1 && this.unlockedLevel < 2) {
           this.unlockedLevel = 2;
@@ -922,8 +954,11 @@ class GameEngine {
     ctx.lineTo(dist, channelHalfWidth);
     ctx.stroke();
 
-    // Animated counter-propagating wave signals
+    // Animated counter-propagating wave signals with glow
     const drawWave = (color, speed, freq, amp) => {
+      ctx.save();
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 10;
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -933,6 +968,7 @@ class GameEngine {
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
+      ctx.restore();
     };
 
     drawWave("rgba(56, 189, 248, 0.85)", 6, 0.045, 9);

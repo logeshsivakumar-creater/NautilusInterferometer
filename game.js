@@ -24,6 +24,9 @@ class GameEngine {
     this.flora = [];
     this.nodes = [];
     this.splitters = [];
+    this.ripples = [];
+    this.rippleSpawnTimer = 0;
+    this.interferenceActive = false;
 
     this.keys = new Set();
     this.player = {
@@ -153,6 +156,8 @@ class GameEngine {
     this.player.vx = 0;
     this.player.vy = 0;
     this.player.tilt = 0;
+    this.ripples = [];
+    this.rippleSpawnTimer = 1.0;
   }
 
   initEnvironment() {
@@ -260,6 +265,47 @@ class GameEngine {
       this.updatePlayer(dt);
       for (const s of this.splitters) {
         s.y += (s.targetY - s.y) * Math.min(1, dt * 12);
+      }
+      this.updateRipples(dt);
+    }
+  }
+
+  updateRipples(dt) {
+    // Interference is active when all wave-splitters are aligned in the center slot (slot === 1)
+    this.interferenceActive =
+      this.splitters.length > 0 && this.splitters.every((s) => s.slot === 1);
+
+    this.rippleSpawnTimer -= dt;
+    if (this.rippleSpawnTimer <= 0 && this.vents.length > 0) {
+      this.rippleSpawnTimer = 2.6;
+      const vent = this.vents[Math.floor(Math.random() * this.vents.length)];
+      this.ripples.push({
+        x: this.width * vent.xRatio,
+        y: this.height - vent.height - 20,
+        radius: 10,
+        maxRadius: Math.max(this.width, this.height) * 0.55,
+        speed: 115,
+        cancelled: false,
+        alpha: 0.85,
+      });
+    }
+
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const r = this.ripples[i];
+      r.radius += r.speed * dt;
+
+      if (this.interferenceActive && !r.cancelled && r.radius > 45) {
+        r.cancelled = true;
+      }
+
+      if (r.cancelled) {
+        r.alpha -= dt * 2.2;
+      } else {
+        r.alpha = Math.max(0, 0.85 * (1 - r.radius / r.maxRadius));
+      }
+
+      if (r.alpha <= 0 || r.radius >= r.maxRadius) {
+        this.ripples.splice(i, 1);
       }
     }
   }
@@ -372,10 +418,26 @@ class GameEngine {
     this.renderBubbles(ctx, width);
 
     if (this.state === "playing") {
+      this.renderRipples(ctx);
       this.renderInterferometer(ctx);
       this.renderSplitters(ctx);
       this.renderPlayer(ctx);
     }
+  }
+
+  renderRipples(ctx) {
+    ctx.save();
+    for (const r of this.ripples) {
+      ctx.strokeStyle = r.cancelled
+        ? `rgba(103, 232, 249, ${r.alpha})`
+        : `rgba(248, 113, 113, ${r.alpha})`;
+      ctx.lineWidth = r.cancelled ? 2 : 3;
+      ctx.setLineDash(r.cancelled ? [6, 6] : []);
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   renderSplitters(ctx) {

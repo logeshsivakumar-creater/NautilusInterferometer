@@ -22,6 +22,7 @@ class GameEngine {
     this.bubbles = [];
     this.vents = [];
     this.flora = [];
+    this.nodes = [];
 
     this.keys = new Set();
     this.player = {
@@ -159,6 +160,11 @@ class GameEngine {
         alpha: 0.25 + Math.random() * 0.45,
       });
     }
+
+    this.nodes = [
+      { x: this.width * 0.26, y: this.height * 0.34, radius: 18, phase: 0 },
+      { x: this.width * 0.74, y: this.height * 0.34, radius: 18, phase: Math.PI * 0.5 },
+    ];
   }
 
   initParticles() {
@@ -330,7 +336,88 @@ class GameEngine {
     this.renderBubbles(ctx, width);
 
     if (this.state === "playing") {
+      this.renderInterferometer(ctx);
       this.renderPlayer(ctx);
+    }
+  }
+
+  renderInterferometer(ctx) {
+    if (this.nodes.length < 2) return;
+    const [n1, n2] = this.nodes;
+    const dx = n2.x - n1.x;
+    const dy = n2.y - n1.y;
+    const dist = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+    const channelHalfWidth = 16;
+
+    ctx.save();
+    ctx.translate(n1.x, n1.y);
+    ctx.rotate(angle);
+
+    // Narrow wave channel background & rails
+    ctx.fillStyle = "rgba(14, 165, 233, 0.08)";
+    ctx.fillRect(0, -channelHalfWidth, dist, channelHalfWidth * 2);
+
+    ctx.strokeStyle = "rgba(103, 232, 249, 0.28)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -channelHalfWidth);
+    ctx.lineTo(dist, -channelHalfWidth);
+    ctx.moveTo(0, channelHalfWidth);
+    ctx.lineTo(dist, channelHalfWidth);
+    ctx.stroke();
+
+    // Animated counter-propagating wave signals
+    const drawWave = (color, speed, freq, amp) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let x = 0; x <= dist; x += 6) {
+        const y = Math.sin(x * freq - this.elapsedTime * speed) * amp;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    };
+
+    drawWave("rgba(56, 189, 248, 0.85)", 6, 0.045, 9);
+    drawWave("rgba(167, 243, 208, 0.65)", -5, 0.045, 7);
+
+    // Travelling signal pulse
+    const pulseX = ((this.elapsedTime * 160) % dist);
+    ctx.fillStyle = "#e0f2fe";
+    ctx.beginPath();
+    ctx.arc(pulseX, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Render the two interference nodes
+    for (const node of this.nodes) {
+      const pulse = 0.75 + 0.25 * Math.sin(this.elapsedTime * 3.2 + node.phase);
+
+      ctx.save();
+      const glow = ctx.createRadialGradient(node.x, node.y, 4, node.x, node.y, node.radius * 2.2);
+      glow.addColorStop(0, `rgba(56, 189, 248, ${0.45 * pulse})`);
+      glow.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.radius * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#082f49";
+      ctx.strokeStyle = "#67e8f9";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#bae6fd";
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, 6 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
   }
 

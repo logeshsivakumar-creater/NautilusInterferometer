@@ -28,6 +28,7 @@ class GameEngine {
     this.ripples = [];
     this.rippleSpawnTimer = 0;
     this.interferenceActive = false;
+    this.frictionMode = "high"; // "high" | "zero"
 
     this.keys = new Set();
     this.player = {
@@ -94,6 +95,9 @@ class GameEngine {
         if (key === "1" || key === "q") this.shiftSplitter(0);
         if (key === "2" || key === "e") this.shiftSplitter(1);
         if (key === "f") this.toggleNearestPylon();
+        if (key === "g") {
+          this.frictionMode = this.frictionMode === "high" ? "zero" : "high";
+        }
       }
     });
 
@@ -354,15 +358,18 @@ class GameEngine {
     p.vx += ax * p.accel * dt;
     p.vy += ay * p.accel * dt;
 
-    // Water drag
-    p.vx -= p.vx * p.drag * dt;
-    p.vy -= p.vy * p.drag * dt;
+    // Chamber friction mode: high-friction vs zero-friction glide
+    const activeDrag = this.frictionMode === "high" ? 6.5 : 0.15;
+    const activeMaxSpeed = this.frictionMode === "high" ? 280 : 420;
+
+    p.vx -= p.vx * activeDrag * dt;
+    p.vy -= p.vy * activeDrag * dt;
 
     // Clamp max speed
     const speed = Math.hypot(p.vx, p.vy);
-    if (speed > p.maxSpeed) {
-      p.vx = (p.vx / speed) * p.maxSpeed;
-      p.vy = (p.vy / speed) * p.maxSpeed;
+    if (speed > activeMaxSpeed) {
+      p.vx = (p.vx / speed) * activeMaxSpeed;
+      p.vy = (p.vy / speed) * activeMaxSpeed;
     }
 
     p.x += p.vx * dt;
@@ -447,7 +454,31 @@ class GameEngine {
       this.renderInterferometer(ctx);
       this.renderSplitters(ctx);
       this.renderPlayer(ctx);
+      this.renderFrictionHUD(ctx);
     }
+  }
+
+  renderFrictionHUD(ctx) {
+    ctx.save();
+    const isZero = this.frictionMode === "zero";
+    ctx.fillStyle = "rgba(5, 28, 44, 0.78)";
+    ctx.strokeStyle = isZero ? "#67e8f9" : "#38bdf8";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(18, 18, 220, 36, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isZero ? "#67e8f9" : "#bae6fd";
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      `[G] FRICTION: ${isZero ? "ZERO-FRICTION" : "HIGH-FRICTION"}`,
+      30,
+      36
+    );
+    ctx.restore();
   }
 
   renderRipples(ctx) {

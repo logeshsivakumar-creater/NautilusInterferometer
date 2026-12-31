@@ -32,6 +32,10 @@ class GameEngine {
     this.levelComplete = false;
     this.levelFailed = false;
     this.currentLevel = 1;
+    this.unlockedLevel = Number(localStorage.getItem("nautilus_unlocked") || 1);
+    this.completedLevels = new Set(
+      JSON.parse(localStorage.getItem("nautilus_completed") || "[]")
+    );
     this.pressureZones = [];
     this.frictionSwitches = [];
     this.exitPortal = { x: 0, y: 0, radius: 28 };
@@ -58,6 +62,7 @@ class GameEngine {
 
     this.overlays = {
       menu: document.getElementById("mainMenu"),
+      levelSelect: document.getElementById("levelSelectModal"),
       instructions: document.getElementById("instructionsModal"),
       exit: document.getElementById("exitOverlay"),
     };
@@ -77,7 +82,29 @@ class GameEngine {
 
   bindUI() {
     document.getElementById("playBtn").addEventListener("click", () => {
+      this.currentLevel = 1;
       this.setState("playing");
+    });
+
+    document.getElementById("levelSelectBtn").addEventListener("click", () => {
+      this.updateLevelSelectUI();
+      this.setState("levelSelect");
+    });
+
+    document.getElementById("level1Btn").addEventListener("click", () => {
+      this.currentLevel = 1;
+      this.setState("playing");
+    });
+
+    document.getElementById("level2Btn").addEventListener("click", () => {
+      if (this.unlockedLevel >= 2) {
+        this.currentLevel = 2;
+        this.setState("playing");
+      }
+    });
+
+    document.getElementById("closeLevelSelectBtn").addEventListener("click", () => {
+      this.setState("menu");
     });
 
     document.getElementById("instructionsBtn").addEventListener("click", () => {
@@ -158,6 +185,24 @@ class GameEngine {
         n.tuned = !n.tuned;
         break;
       }
+    }
+  }
+
+  updateLevelSelectUI() {
+    const l1Status = document.getElementById("level1Status");
+    const l2Btn = document.getElementById("level2Btn");
+    const l2Status = document.getElementById("level2Status");
+    if (l1Status) {
+      l1Status.textContent = this.completedLevels.has(1) ? "✓ Completed" : "Unlocked";
+    }
+    if (l2Btn && l2Status) {
+      const unlocked = this.unlockedLevel >= 2;
+      l2Btn.disabled = !unlocked;
+      l2Status.textContent = this.completedLevels.has(2)
+        ? "✓ Completed"
+        : unlocked
+        ? "Unlocked"
+        : "Locked";
     }
   }
 
@@ -415,6 +460,12 @@ class GameEngine {
       ) {
         this.levelComplete = true;
         this.score += this.currentLevel === 2 ? 500 : 250;
+        this.completedLevels.add(this.currentLevel);
+        if (this.currentLevel === 1 && this.unlockedLevel < 2) {
+          this.unlockedLevel = 2;
+          localStorage.setItem("nautilus_unlocked", "2");
+        }
+        localStorage.setItem("nautilus_completed", JSON.stringify([...this.completedLevels]));
       }
     }
   }

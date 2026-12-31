@@ -18,9 +18,30 @@
 
       <nav class="menu-actions" aria-label="Main Menu">
         <button id="playBtn" class="menu-btn primary" type="button">Play</button>
+        <button id="levelSelectBtn" class="menu-btn" type="button">Level Select</button>
         <button id="instructionsBtn" class="menu-btn" type="button">Instructions</button>
         <button id="exitBtn" class="menu-btn danger" type="button">Exit</button>
       </nav>
+    </div>
+  </div>
+
+  <!-- Level Select Overlay -->
+  <div id="levelSelectModal" class="overlay" role="dialog" aria-labelledby="levelSelectTitle" aria-hidden="true">
+    <div class="menu-card">
+      <h2 id="levelSelectTitle" class="section-title">Select Chamber</h2>
+      <div class="level-list">
+        <button id="level1Btn" class="menu-btn level-btn" type="button">
+          <span>Level 1: Abyssal Calibration</span>
+          <span id="level1Status" class="level-status">Unlocked</span>
+        </button>
+        <button id="level2Btn" class="menu-btn level-btn" type="button" disabled>
+          <span>Level 2: Hadal Trench</span>
+          <span id="level2Status" class="level-status">Locked</span>
+        </button>
+      </div>
+      <div class="menu-actions">
+        <button id="closeLevelSelectBtn" class="menu-btn" type="button">Back to Menu</button>
+      </div>
     </div>
   </div>
 

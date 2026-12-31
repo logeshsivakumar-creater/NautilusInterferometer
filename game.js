@@ -216,8 +216,28 @@ class GameEngine {
         { xRatio: 0.83, width: 44, height: 60, phase: 4.1 },
       ];
       this.pressureZones = [
-        { x: this.width * 0.35, y: this.height * 0.56, radius: 46 },
-        { x: this.width * 0.65, y: this.height * 0.52, radius: 46 },
+        {
+          baseX: this.width * 0.35,
+          baseY: this.height * 0.56,
+          x: this.width * 0.35,
+          y: this.height * 0.56,
+          radius: 46,
+          rangeX: 90,
+          rangeY: 35,
+          speed: 1.1,
+          phase: 0,
+        },
+        {
+          baseX: this.width * 0.65,
+          baseY: this.height * 0.52,
+          x: this.width * 0.65,
+          y: this.height * 0.52,
+          radius: 46,
+          rangeX: 85,
+          rangeY: 45,
+          speed: 1.35,
+          phase: Math.PI,
+        },
       ];
     } else {
       this.vents = [
@@ -345,6 +365,7 @@ class GameEngine {
         this.levelTime += dt;
         if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
         this.updatePlayer(dt);
+        this.updatePressureZones(dt);
       }
       for (const s of this.splitters) {
         s.y += (s.targetY - s.y) * Math.min(1, dt * 12);
@@ -418,6 +439,30 @@ class GameEngine {
 
       if (r.alpha <= 0 || r.radius >= r.maxRadius) {
         this.ripples.splice(i, 1);
+      }
+    }
+  }
+
+  updatePressureZones(dt) {
+    for (const z of this.pressureZones) {
+      z.x = z.baseX + Math.sin(this.elapsedTime * z.speed + z.phase) * z.rangeX;
+      z.y = z.baseY + Math.cos(this.elapsedTime * z.speed * 0.8 + z.phase) * z.rangeY;
+
+      if (this.invulnTimer <= 0) {
+        const dx = this.player.x - z.x;
+        const dy = this.player.y - z.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= z.radius + this.player.radius * 0.7) {
+          this.health = Math.max(0, this.health - 1);
+          this.invulnTimer = 1.2;
+          if (dist > 0) {
+            this.player.vx = (dx / dist) * 240;
+            this.player.vy = (dy / dist) * 240;
+          }
+          if (this.health <= 0) {
+            this.levelFailed = true;
+          }
+        }
       }
     }
   }
